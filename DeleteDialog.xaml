@@ -1,0 +1,31 @@
+<Window x:Class="StorageViewer.DeleteDialog"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Delete folder" Width="520" SizeToContent="Height" ResizeMode="NoResize"
+        WindowStartupLocation="CenterOwner" ShowInTaskbar="False"
+        Background="{StaticResource Card}" Foreground="{StaticResource Text}"
+        FontFamily="Segoe UI Variable Text, Segoe UI" FontSize="13" TextOptions.TextFormattingMode="Display">
+    <StackPanel Margin="24,20,24,20">
+        <TextBlock x:Name="HeadingText" FontSize="18" FontWeight="SemiBold" TextWrapping="Wrap"/>
+        <TextBlock x:Name="PathText" Foreground="{StaticResource SubText}" TextWrapping="Wrap" Margin="0,6,0,0"/>
+
+        <Border x:Name="WarningBox" Background="#2A2116" BorderBrush="#66FF9F0A" BorderThickness="1" CornerRadius="8"
+                Padding="12,10" Margin="0,16,0,0" Visibility="Collapsed">
+            <TextBlock x:Name="WarningText" TextWrapping="Wrap" Foreground="#FFC56B"/>
+        </Border>
+
+        <TextBlock TextWrapping="Wrap" Foreground="{StaticResource SubText}" Margin="0,16,0,0">
+            <Run FontWeight="SemiBold" Foreground="{StaticResource Text}" Text="Move to Recycle Bin"/>
+            <Run Text="can be undone, but the space isn't freed until you empty the Recycle Bin."/>
+            <LineBreak/>
+            <Run FontWeight="SemiBold" Foreground="{StaticResource Text}" Text="Delete permanently"/>
+            <Run Text="frees the space right away and can't be undone."/>
+        </TextBlock>
+
+        <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,22,0,0">
+            <Button Content="Cancel" IsCancel="True" Margin="0,0,10,0" Click="Cancel_Click"/>
+            <Button Content="Delete permanently" Style="{StaticResource DangerButton}" Margin="0,0,10,0" Click="Permanent_Click"/>
+            <Button Content="Move to Recycle Bin" Style="{StaticResource AccentButton}" IsDefault="True" Click="Recycle_Click"/>
+        </StackPanel>
+    </StackPanel>
+</Window>
