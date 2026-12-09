@@ -25,7 +25,11 @@
         try {
             Invoke-WebRequest $url -OutFile $tmp -Headers $headers -UseBasicParsing
             if ($sha256) {
-                $got = (Get-FileHash $tmp -Algorithm SHA256).Hash
+                # .NET directly, not Get-FileHash: that cmdlet is missing when Windows PowerShell
+                # is started from inside PowerShell 7 (it picks up PowerShell 7's modules).
+                $stream = [IO.File]::OpenRead($tmp)
+                try { $bytes = [Security.Cryptography.SHA256]::Create().ComputeHash($stream) } finally { $stream.Dispose() }
+                $got = -join ($bytes | ForEach-Object { $_.ToString('X2') })
                 if ($got -ne $sha256) { throw "checksum mismatch (expected $sha256, got $got)" }
             }
             Move-Item $tmp $exe -Force

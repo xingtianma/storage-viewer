@@ -61,6 +61,19 @@ public class LauncherScriptTests
     [InlineData(@"\bRemove-Item\b(?!\s+\$tmp\b)")]       // only ever removes its own half-finished download
     [InlineData(@"\[Environment\]::SetEnvironmentVariable|\$env:\w+\s*=")]
     public void The_script_does_nothing_risky(string forbidden)
+        => AssertNotInCode(forbidden);
+
+    /// <summary>
+    /// Cmdlets from script modules that disappear when Windows PowerShell is started from PowerShell 7
+    /// (it inherits PowerShell 7's module path). Found by CI: Get-FileHash broke the checksum check there.
+    /// </summary>
+    [Theory]
+    [InlineData(@"\bGet-FileHash\b")]
+    [InlineData(@"\b(Expand-Archive|Compress-Archive)\b")]
+    public void The_script_avoids_cmdlets_missing_in_some_PowerShell_setups(string forbidden)
+        => AssertNotInCode(forbidden);
+
+    private static void AssertNotInCode(string forbidden)
     {
         var code = string.Join('\n', Script.Split('\n').Where(l => !l.TrimStart().StartsWith('#')));
         Assert.DoesNotMatch(new Regex(forbidden, RegexOptions.IgnoreCase | RegexOptions.Multiline), code);

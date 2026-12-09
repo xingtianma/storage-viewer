@@ -7,7 +7,15 @@ namespace StorageViewer.Tests;
 /// The real thing on this computer: the same pipeline the window runs, on every fixed drive, and
 /// the app itself started and read through UI Automation. Read-only: nothing is deleted or uninstalled.
 /// </summary>
+/// <summary>
+/// Whole-drive scans run one at a time, after the other tests: two at once just fight over the disk
+/// (a CI runner's C: holds millions of files and takes minutes to scan).
+/// </summary>
+[CollectionDefinition(nameof(RealDriveCollection), DisableParallelization = true)]
+public class RealDriveCollection { }
+
 [Trait("Category", "Integration")]
+[Collection(nameof(RealDriveCollection))]
 public class EndToEndTests
 {
     public static IEnumerable<object[]> FixedDrives() =>
@@ -87,6 +95,7 @@ public class EndToEndTests
 
 /// <summary>Starts the real app (the build output, or the exe in STORAGEVIEWER_EXE) and checks it works.</summary>
 [Trait("Category", "UI")]
+[Collection(nameof(RealDriveCollection))]
 public class AppSmokeTests
 {
     private static string AppExe()
@@ -116,7 +125,7 @@ public class AppSmokeTests
                     new PropertyCondition(AutomationElement.NameProperty, "Storage Viewer"))));
 
             // The window starts by scanning the system drive; the footer reports the result.
-            var footerText = WaitFor(TimeSpan.FromMinutes(10), () =>
+            var footerText = WaitFor(TimeSpan.FromMinutes(25), () =>
             {
                 Assert.False(app.HasExited, $"The app exited (code {(app.HasExited ? app.ExitCode : 0)}) before finishing the scan.");
                 var footer = window.FindFirst(TreeScope.Descendants, new PropertyCondition(AutomationElement.AutomationIdProperty, "FooterText"));
