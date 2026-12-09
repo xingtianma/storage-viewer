@@ -36,8 +36,14 @@ public static class FileDeleter
     /// <summary>Folders the app will never delete.</summary>
     public static bool IsProtected(string path)
     {
+        if (string.IsNullOrWhiteSpace(path) || path.IndexOfAny(Unsafe) >= 0) return true;
         string full;
-        try { full = Path.GetFullPath(path).TrimEnd('\\'); }
+        try
+        {
+            path = StripLongPrefix(path);
+            if (!Path.IsPathFullyQualified(path)) return true;   // relative paths depend on the current folder
+            full = Path.GetFullPath(path).TrimEnd('\\');
+        }
         catch { return true; }
         var root = Path.GetPathRoot(full);
         if (root == null || full.Length <= root.TrimEnd('\\').Length) return true; // drive root
@@ -76,6 +82,42 @@ public static class FileDeleter
     public static bool IsDeletable(string path, ItemKind kind) =>
         kind is ItemKind.UserFiles or ItemKind.Other && !IsProtected(path);
 
+    // '*' and '?' would make the shell delete every match; '\0' would let one string name several paths.
+    // None of these can appear in a real folder name.
+    private static readonly char[] Unsafe = { '*', '?', '\0', '"', '<', '>', '|' };
+
+    private static string StripLongPrefix(string p) =>
+        p.StartsWith(@"\\?\UNC\", StringComparison.OrdinalIgnoreCase) ? @"\\" + p[8..]
+        : p.StartsWith(@"\\?\", StringComparison.Ordinal) || p.StartsWith(@"\\.\", StringComparison.Ordinal) ? p[4..]
+        : p;
+
+    /// <summary>
+    /// The folder's real location: resolves 8.3 short names, junctions and symlinks.
+    /// Null if the folder doesn't exist or can't be opened.
+    /// </summary>
+    internal static string? RealPath(string path)
+    {
+        using var h = Native.CreateFileW(path, 0, Native.FILE_SHARE_ALL, IntPtr.Zero, Native.OPEN_EXISTING,
+            Native.FILE_FLAG_BACKUP_SEMANTICS, IntPtr.Zero);
+        if (h.IsInvalid) return null;
+        var buf = new char[32768];
+        uint n = Native.GetFinalPathNameByHandleW(h, buf, (uint)buf.Length, 0);
+        if (n == 0 || n >= buf.Length) return null;
+        return StripLongPrefix(new string(buf, 0, (int)n));
+    }
+
+    /// <summary>The last check before anything is deleted. Throws if the folder must not be deleted.</summary>
+    internal static void EnsureDeletable(string path)
+    {
+        if (IsProtected(path)) throw new InvalidOperationException($"{path} is a protected folder and can't be deleted from here.");
+        if (!Directory.Exists(path)) return;
+        // Check where the path really leads too, so a short name or link can't sneak past the name checks.
+        var real = RealPath(path) ?? throw new InvalidOperationException($"Couldn't verify where {path} leads, so it wasn't deleted.");
+        if (IsProtected(real)) throw new InvalidOperationException($"{path} leads to {real}, a protected folder, so it can't be deleted from here.");
+        if (new DirectoryInfo(path).LinkTarget != null) // junction or symlink (not cloud placeholders)
+            throw new InvalidOperationException($"{path} is a link to another folder, so it wasn't deleted.");
+    }
+
     /// <summary>An extra caution shown in the delete dialog, if this kind of folder needs one.</summary>
     public static string? WarningFor(string path)
     {
@@ -109,6 +151,8 @@ public static class FileDeleter
     private const ushort FOF_NOCONFIRMATION = 0x0010; // we already asked
     private const ushort FOF_ALLOWUNDO = 0x0040;      // send to Recycle Bin
     private const ushort FOF_WANTNUKEWARNING = 0x4000; // warn if too big for the Recycle Bin
+    private const ushort FOF_SILENT = 0x0004;
+    private const ushort FOF_NOERRORUI = 0x0400;
 
     [DllImport("shell32.dll", CharSet = CharSet.Unicode)]
     private static extern int SHEmptyRecycleBinW(IntPtr hwnd, string? rootPath, uint flags);
@@ -117,9 +161,13 @@ public static class FileDeleter
     public static bool EmptyRecycleBin(IntPtr ownerWindow, string driveRoot) =>
         SHEmptyRecycleBinW(ownerWindow, driveRoot, 0) == 0;
 
-    public static DeleteResult Delete(IntPtr ownerWindow, string path, bool toRecycleBin)
+    public static DeleteResult Delete(IntPtr ownerWindow, string path, bool toRecycleBin) =>
+        Delete(ownerWindow, path, toRecycleBin, quiet: false);
+
+    /// <param name="quiet">No progress window or error dialogs (used by the tests).</param>
+    internal static DeleteResult Delete(IntPtr ownerWindow, string path, bool toRecycleBin, bool quiet)
     {
-        if (IsProtected(path)) throw new InvalidOperationException($"{path} is a protected folder and can't be deleted from here.");
+        EnsureDeletable(path);
         if (!Directory.Exists(path)) return DeleteResult.Done;
 
         var op = new SHFILEOPSTRUCT
@@ -127,7 +175,9 @@ public static class FileDeleter
             hwnd = ownerWindow,
             wFunc = FO_DELETE,
             pFrom = path + "\0", // must be double-null-terminated; the marshaller adds the second one
-            fFlags = (ushort)(FOF_NOCONFIRMATION | (toRecycleBin ? FOF_ALLOWUNDO | FOF_WANTNUKEWARNING : 0)),
+            fFlags = (ushort)(FOF_NOCONFIRMATION
+                              | (toRecycleBin ? FOF_ALLOWUNDO | FOF_WANTNUKEWARNING : 0)
+                              | (quiet ? FOF_SILENT | FOF_NOERRORUI : 0)),
         };
         int rc = SHFileOperationW(ref op);
 

@@ -1,0 +1,27 @@
+# Runs the full test suite on every push and pull request: the safety rules, the scanner on real
+# folders, the launcher script in Windows PowerShell and PowerShell 7, a read-only scan of the
+# runner's drives, and the app itself started and read through UI Automation.
+
+name: Tests
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '8.0.x'
+
+      - name: Test
+        shell: pwsh
+        run: dotnet test tests/StorageViewer.Tests -c Release --logger "console;verbosity=normal"

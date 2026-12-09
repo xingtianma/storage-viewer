@@ -37,10 +37,32 @@ dotnet publish -c Release -r win-x64 --self-contained true -p:PublishSingleFile=
   -p:DebugType=none -o publish
 ```
 
+## Tests
+
+```powershell
+dotnet test tests/StorageViewer.Tests
+```
+
+The tests take about 20 seconds and change nothing outside their own scratch folders. They never delete,
+uninstall or write anything else on your PC:
+
+| Area | What it checks |
+|---|---|
+| Delete safety | Windows, Program Files, your profile folders, AppData system folders, the Recycle Bin, drive roots and the app's own folder are always refused. That includes paths written as `..`, 8.3 short names (`PROGRA~1`), `\\?\` prefixes, junctions, wildcards and relative paths. Real deletes (in a scratch folder) don't touch neighbouring folders, never follow a junction inside the folder, and report files that are in use. |
+| Totals | On 200 randomly generated drives, the rows always add up to exactly the used space. Every byte is counted once, and Delete is only offered on a row that is a whole folder with no game or app inside. |
+| Scanner | Real on-disk sizes, hard links counted once, junction loops and symlinks not followed, paths over 260 characters, unreadable folders, and nothing on disk modified by a scan. |
+| Detection | Steam's VDF files (including broken or random input), registry paths and uninstall commands, MSI `/I` → `/X`, folders too broad to belong to one app. |
+| Source audit | The app has no network code, never writes to the registry or creates files, opens folders only to list them, uses only the read-only backup privilege, and only deletes or uninstalls after the confirmation dialog. |
+| Launcher | `run.ps1` runs in Windows PowerShell and PowerShell 7 against a local stand-in for GitHub: first run, up-to-date, update, corrupted download (rejected), no checksum, GitHub unreachable, and through `iex`. It must stay ASCII, only contact this repository, and only write to its own folder. |
+| End to end | The real pipeline on every fixed drive of the machine, and the app itself started, scanned and closed through UI Automation. |
+
+The [Tests workflow](.github/workflows/test.yml) runs them on every push. The release workflow runs them
+again before publishing, then smoke-tests the exact exe it is about to release.
+
 ## Releasing
 
-Push a version tag. The [release workflow](.github/workflows/release.yml) builds the exe and
-publishes it as a GitHub release, which the one-line command picks up automatically.
+Push a version tag. The [release workflow](.github/workflows/release.yml) runs the tests, builds the exe
+and publishes it as a GitHub release, which the one-line command picks up automatically.
 
 ```powershell
 git tag v1.0.1
@@ -107,5 +129,6 @@ Core/Uninstaller.cs   runs uninstallers / launcher links
 Core/FileDeleter.cs   Recycle Bin / permanent delete, protected-folder rules
 MainWindow.xaml(.cs)  UI
 run.ps1               one-line launcher (downloads the latest release)
-.github/workflows/    builds and publishes releases on version tags
+tests/                xUnit test suite
+.github/workflows/    tests on every push; builds and publishes releases on version tags
 ```

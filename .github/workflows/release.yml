@@ -21,6 +21,10 @@ jobs:
         with:
           dotnet-version: '8.0.x'
 
+      - name: Test
+        shell: pwsh
+        run: dotnet test tests/StorageViewer.Tests -c Release --logger "console;verbosity=normal"
+
       - name: Publish
         shell: pwsh
         run: |
@@ -30,6 +34,12 @@ jobs:
             -p:EnableCompressionInSingleFile=true -p:DebugType=none `
             -p:Version=$version -o publish
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Smoke-test the exe that will be published
+        shell: pwsh
+        env:
+          STORAGEVIEWER_EXE: ${{ github.workspace }}\publish\StorageViewer.exe
+        run: dotnet test tests/StorageViewer.Tests -c Release --no-build --filter "Category=UI" --logger "console;verbosity=normal"
 
       - name: Create release
         shell: pwsh

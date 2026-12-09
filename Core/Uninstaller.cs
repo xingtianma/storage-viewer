@@ -26,15 +26,16 @@ public static class Uninstaller
     /// Opens File Explorer. With highlight=true it opens the parent folder with this folder selected,
     /// so it can be deleted or renamed right there; otherwise it opens the folder itself.
     /// </summary>
-    public static void ShowInExplorer(string path, bool highlight)
+    public static void ShowInExplorer(string path, bool highlight) =>
+        Process.Start(new ProcessStartInfo("explorer.exe", ExplorerArgs(path, highlight)) { UseShellExecute = true });
+
+    internal static string ExplorerArgs(string path, bool highlight)
     {
-        string args;
-        if (path.EndsWith("$Recycle.Bin", StringComparison.OrdinalIgnoreCase))
-            args = "shell:RecycleBinFolder"; // the raw folder isn't browsable; open the real Recycle Bin view
-        else if (highlight && path.TrimEnd('\\').Length > 3)
-            args = $"/select,\"{path.TrimEnd('\\')}\"";
-        else
-            args = $"\"{path}\"";
-        Process.Start(new ProcessStartInfo("explorer.exe", args) { UseShellExecute = true });
+        if (path.TrimEnd('\\').EndsWith("$Recycle.Bin", StringComparison.OrdinalIgnoreCase))
+            return "shell:RecycleBinFolder"; // the raw folder isn't browsable; open the real Recycle Bin view
+        if (highlight && path.TrimEnd('\\').Length > 3)
+            return $"/select,\"{path.TrimEnd('\\')}\"";
+        // A trailing backslash before the closing quote would escape it ("C:\" -> C:"), so keep drive roots bare.
+        return path.TrimEnd('\\').Length <= 2 ? path : $"\"{path.TrimEnd('\\')}\"";
     }
 }

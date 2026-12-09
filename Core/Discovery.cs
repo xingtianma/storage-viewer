@@ -224,7 +224,7 @@ public static class Discovery
                     {
                         Url = "com.epicgames.launcher://",
                         Description = "Epic doesn't let other apps uninstall its games directly, so this opens the Epic Games Launcher.",
-                        AfterNote = "In the Epic Games Launcher, go to Library, click the ⋯ on the game, then choose Uninstall.",
+                        AfterNote = "In the Epic Games Launcher, go to Library, click the â‹¯ on the game, then choose Uninstall.",
                     },
                 };
                 if (r.TryGetProperty("InstallSize", out var s) && s.TryGetInt64(out var size)) item.ReportedBytes = size;
@@ -511,7 +511,7 @@ public static class Discovery
         return null;
     }
 
-    private static string? CleanIconPath(string? icon)
+    internal static string? CleanIconPath(string? icon)
     {
         if (string.IsNullOrWhiteSpace(icon)) return null;
         icon = icon.Trim().Trim('"');
@@ -524,7 +524,7 @@ public static class Discovery
     private static string[]? _broadPrefixes;
 
     /// <summary>Folders that are shared by many apps, so they can't belong to a single one.</summary>
-    private static bool IsTooBroad(string path)
+    internal static bool IsTooBroad(string path)
     {
         if (_broad == null)
         {
@@ -558,7 +558,7 @@ public static class Discovery
     }
 
     /// <summary>Splits a command line into the program and its arguments.</summary>
-    private static (string? File, string Args) ParseCommand(string? cmd)
+    internal static (string? File, string Args) ParseCommand(string? cmd)
     {
         if (string.IsNullOrWhiteSpace(cmd)) return (null, "");
         cmd = Environment.ExpandEnvironmentVariables(cmd.Trim());
@@ -572,7 +572,7 @@ public static class Discovery
         return (null, cmd);
     }
 
-    private static UninstallAction? FromCommand(string? cmd, string description)
+    internal static UninstallAction? FromCommand(string? cmd, string description)
     {
         if (string.IsNullOrWhiteSpace(cmd)) return null;
         var (file, args) = ParseCommand(cmd);

@@ -25,6 +25,19 @@ public static class Analyzer
         public bool HasNested;
     }
 
+    /// <summary>The whole pipeline for one drive: find games/apps, scan, and build the rows.</summary>
+    public static Breakdown AnalyzeDrive(string driveRoot, bool elevated, ScanProgress progress, CancellationToken ct)
+    {
+        var sw = System.Diagnostics.Stopwatch.StartNew();
+        var items = Discovery.DiscoverAll(out var unlocated);
+        var info = new DriveInfo(driveRoot);
+        bool ntfs = string.Equals(info.DriveFormat, "NTFS", StringComparison.OrdinalIgnoreCase);
+        var tree = DiskScanner.Scan(driveRoot, ntfs, progress, ct, out int denied);
+        // Re-read free space after the scan so the totals match the moment we finished.
+        info = new DriveInfo(driveRoot);
+        return Build(driveRoot, tree, items, unlocated, info.TotalSize, info.TotalFreeSpace, denied, sw.Elapsed, elevated);
+    }
+
     public static Breakdown Build(string driveRoot, DirNode root, IReadOnlyList<InstalledItem> items,
         IReadOnlyList<InstalledItem> unlocatedApps, long totalBytes, long freeBytes, int deniedFolders,
         TimeSpan elapsed, bool elevated)

@@ -5,6 +5,7 @@ publish/
 [Dd]ebug/
 [Rr]elease/
 *.binlog
+TestResults/
 
 # IDE / editor
 .vs/

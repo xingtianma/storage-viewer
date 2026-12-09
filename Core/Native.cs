@@ -22,6 +22,9 @@ internal static unsafe class Native
     public static extern SafeFileHandle CreateFileW(string lpFileName, uint dwDesiredAccess, uint dwShareMode,
         IntPtr lpSecurityAttributes, uint dwCreationDisposition, uint dwFlagsAndAttributes, IntPtr hTemplateFile);
 
+    [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+    public static extern uint GetFinalPathNameByHandleW(SafeFileHandle hFile, [Out] char[] lpszFilePath, uint cchFilePath, uint dwFlags);
+
     [DllImport("kernel32.dll", SetLastError = true)]
     public static extern bool GetFileInformationByHandleEx(SafeFileHandle hFile, int fileInformationClass,
         void* lpFileInformation, uint dwBufferSize);

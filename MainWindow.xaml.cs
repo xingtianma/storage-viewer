@@ -140,17 +140,7 @@ public partial class MainWindow : Window
         try
         {
             bool elevated = _elevated;
-            var result = await Task.Run(() =>
-            {
-                var sw = Stopwatch.StartNew();
-                var items = Discovery.DiscoverAll(out var unlocated);
-                var info = new DriveInfo(root);
-                bool ntfs = string.Equals(info.DriveFormat, "NTFS", StringComparison.OrdinalIgnoreCase);
-                var tree = DiskScanner.Scan(root, ntfs, progress, cts.Token, out int denied);
-                // Re-read free space after the scan so the totals match the moment we finished.
-                info = new DriveInfo(root);
-                return Analyzer.Build(root, tree, items, unlocated, info.TotalSize, info.TotalFreeSpace, denied, sw.Elapsed, elevated);
-            }, cts.Token);
+            var result = await Task.Run(() => Analyzer.AnalyzeDrive(root, elevated, progress, cts.Token), cts.Token);
 
             _cache[root] = result;
             if (string.Equals(_drive, root, StringComparison.OrdinalIgnoreCase)) Show(result);
