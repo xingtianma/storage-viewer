@@ -87,7 +87,7 @@ public class LauncherScriptTests
     {
         using var h = new Harness(shell);
         var r = h.RunRaw($"$e = $null; [void][System.Management.Automation.Language.Parser]::ParseFile('{Repo.PathOf("run.ps1")}', [ref]$null, [ref]$e); if ($e.Count) {{ $e | ForEach-Object {{ $_.ToString() }}; exit 1 }} 'OK'");
-        Assert.Contains("OK", r.Output);
+        Has("OK", r);
     }
 
     [Theory]
@@ -101,7 +101,7 @@ public class LauncherScriptTests
 
         Assert.Equal("build one", h.InstalledContent());
         Assert.Equal("v1.0.0", h.InstalledTag());
-        Assert.Contains("STARTED:" + h.Exe, r.Output);
+        Has("STARTED:" + h.Exe, r);
         Assert.Equal(1, h.Server.Downloads);
         Assert.False(File.Exists(h.Exe + ".download"));
     }
@@ -116,7 +116,7 @@ public class LauncherScriptTests
         h.Run();
 
         Assert.Equal(1, h.Server.Downloads);
-        Assert.Contains("STARTED:", h.Run().Output);
+        Has("STARTED:", h.Run());
     }
 
     [Theory]
@@ -132,7 +132,7 @@ public class LauncherScriptTests
 
         Assert.Equal("build two", h.InstalledContent());
         Assert.Equal("v1.1.0", h.InstalledTag());
-        Assert.Contains("STARTED:", r.Output);
+        Has("STARTED:", r);
     }
 
     [Theory]
@@ -146,10 +146,10 @@ public class LauncherScriptTests
 
         var r = h.Run();
 
-        Assert.Contains("checksum mismatch", r.Output);
+        Has("checksum mismatch", r);
         Assert.Equal("build one", h.InstalledContent());
         Assert.Equal("v1.0.0", h.InstalledTag());
-        Assert.Contains("STARTED:", r.Output);
+        Has("STARTED:", r);
         Assert.False(File.Exists(h.Exe + ".download"));
     }
 
@@ -162,8 +162,8 @@ public class LauncherScriptTests
 
         var r = h.Run();
 
-        Assert.Contains("Download failed", r.Output);
-        Assert.DoesNotContain("STARTED:", r.Output);
+        Has("Download failed", r);
+        Lacks("STARTED:", r);
         Assert.False(File.Exists(h.Exe));
         Assert.False(File.Exists(h.Exe + ".download"));
     }
@@ -175,7 +175,7 @@ public class LauncherScriptTests
         using var h = new Harness(shell);
         h.Release("v1.0.0", "build one", digestOf: null);
 
-        Assert.Contains("STARTED:", h.Run().Output);
+        Has("STARTED:", h.Run());
         Assert.Equal("build one", h.InstalledContent());
     }
 
@@ -190,8 +190,8 @@ public class LauncherScriptTests
 
         var r = h.Run();
 
-        Assert.Contains("Couldn't check GitHub", r.Output);
-        Assert.Contains("STARTED:", r.Output);
+        Has("Couldn't check GitHub", r);
+        Has("STARTED:", r);
         Assert.Equal(1, h.Server.Downloads);
     }
 
@@ -206,7 +206,7 @@ public class LauncherScriptTests
         var r = h.Run();
 
         Assert.Equal("direct build", h.InstalledContent());
-        Assert.Contains("STARTED:", r.Output);
+        Has("STARTED:", r);
     }
 
     [Theory]
@@ -218,8 +218,8 @@ public class LauncherScriptTests
 
         var r = h.Run();
 
-        Assert.Contains("Download failed", r.Output);
-        Assert.DoesNotContain("STARTED:", r.Output);
+        Has("Download failed", r);
+        Lacks("STARTED:", r);
         Assert.False(File.Exists(h.Exe));
     }
 
@@ -232,10 +232,17 @@ public class LauncherScriptTests
 
         var r = h.RunRaw($"Get-Content -Raw '{h.ScriptPath}' | Invoke-Expression; foreach ($v in 'exe','dir','repo','tag','url','sha','api') {{ if (Get-Variable $v -ErrorAction SilentlyContinue) {{ \"LEAKED:$v\" }} }}");
 
-        Assert.Contains("STARTED:", r.Output);
-        Assert.DoesNotContain("LEAKED:", r.Output);
+        Has("STARTED:", r);
+        Lacks("LEAKED:", r);
         Assert.Equal("build one", h.InstalledContent());
     }
+
+    // Fail with the script's whole output, so a CI failure shows what PowerShell actually said.
+    private static void Has(string text, (int Exit, string Output) r) =>
+        Assert.True(r.Output.Contains(text), $"Expected '{text}' in the output (exit code {r.Exit}):\n{r.Output}");
+
+    private static void Lacks(string text, (int Exit, string Output) r) =>
+        Assert.False(r.Output.Contains(text), $"Didn't expect '{text}' in the output (exit code {r.Exit}):\n{r.Output}");
 
     // ------------------------------------------------------------ harness
 
@@ -289,7 +296,10 @@ public class LauncherScriptTests
             });
         }
 
-        public string InstalledContent() => File.ReadAllText(Exe);
+        private string _lastOutput = "";
+
+        public string InstalledContent() =>
+            File.Exists(Exe) ? File.ReadAllText(Exe) : throw new Xunit.Sdk.XunitException("Nothing was installed. Last PowerShell output:\n" + _lastOutput);
         public string InstalledTag() => File.ReadAllText(_temp.P("install", "version.txt")).Trim();
 
         public (int Exit, string Output) Run() => Start("-File", ScriptPath);
@@ -313,7 +323,8 @@ public class LauncherScriptTests
             var stdout = p.StandardOutput.ReadToEndAsync();
             var stderr = p.StandardError.ReadToEndAsync();
             if (!p.WaitForExit(120_000)) { p.Kill(true); throw new TimeoutException("PowerShell didn't finish in 2 minutes."); }
-            return (p.ExitCode, stdout.Result + stderr.Result);
+            _lastOutput = stdout.Result + stderr.Result;
+            return (p.ExitCode, _lastOutput);
         }
 
         private static bool OnPath(string exe) =>
@@ -382,6 +393,11 @@ public class LauncherScriptTests
                 stream.Write(head);
                 stream.Write(body);
                 stream.Flush();
+                // Close politely (FIN, then wait for the client to hang up) so no response bytes are lost to a reset.
+                client.Client.Shutdown(SocketShutdown.Send);
+                client.ReceiveTimeout = 5000;
+                var sink = new byte[1024];
+                while (stream.Read(sink, 0, sink.Length) > 0) { }
             }
             catch { /* client went away */ }
         }
