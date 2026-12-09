@@ -7,3 +7,5 @@
 *.md      text
 *.manifest text
 *.png     binary
+*.ps1      text
+*.yml      text

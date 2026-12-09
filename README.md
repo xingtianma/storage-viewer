@@ -7,17 +7,44 @@ and you can uninstall games and apps straight from the list.
 
 ## Run it
 
-Requires Windows 10/11 and the [.NET 8 SDK](https://dotnet.microsoft.com/download/dotnet/8.0).
+Paste this into PowerShell (Windows 10/11, nothing else needed):
+
+```powershell
+irm https://raw.githubusercontent.com/xingtianma/storage-viewer/main/run.ps1 | iex
+```
+
+[`run.ps1`](run.ps1) downloads `StorageViewer.exe` from the
+[latest release](https://github.com/xingtianma/storage-viewer/releases/latest) into
+`%LOCALAPPDATA%\StorageViewer`, checks it against the SHA-256 that GitHub publishes for the file, and
+starts it. Later runs only download again when a new version is out. Nothing is installed; delete that
+folder to remove it. To start it as administrator, run the line from an administrator PowerShell.
+
+You can also download `StorageViewer.exe` from the releases page and run it directly.
+
+## Build from source
+
+Requires the [.NET 8 SDK](https://dotnet.microsoft.com/download/dotnet/8.0).
 
 ```powershell
 dotnet run -c Release
 ```
 
-To build a standalone `.exe`:
+To build the same standalone `.exe` the releases contain (includes the .NET runtime, about 70 MB):
 
 ```powershell
-dotnet publish -c Release -r win-x64 --self-contained false -p:PublishSingleFile=true -o publish
-.\publish\StorageViewer.exe
+dotnet publish -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true `
+  -p:IncludeNativeLibrariesForSelfExtract=true -p:EnableCompressionInSingleFile=true `
+  -p:DebugType=none -o publish
+```
+
+## Releasing
+
+Push a version tag. The [release workflow](.github/workflows/release.yml) builds the exe and
+publishes it as a GitHub release, which the one-line command picks up automatically.
+
+```powershell
+git tag v1.0.1
+git push origin v1.0.1
 ```
 
 ## How the numbers add up
@@ -77,5 +104,8 @@ Core/DiskScanner.cs   parallel native drive walk
 Core/Discovery.cs     launcher + registry detection, Steam VDF parser
 Core/Analyzer.cs      assigns every byte to a row, builds the breakdown
 Core/Uninstaller.cs   runs uninstallers / launcher links
+Core/FileDeleter.cs   Recycle Bin / permanent delete, protected-folder rules
 MainWindow.xaml(.cs)  UI
+run.ps1               one-line launcher (downloads the latest release)
+.github/workflows/    builds and publishes releases on version tags
 ```
